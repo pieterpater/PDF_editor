@@ -62,6 +62,37 @@ npm run preview    # serve the production build
 
 The build output in `dist/` is a static site and can be hosted anywhere (paths are relative).
 
+## Windows desktop app
+
+The same editor is packaged as a standalone Windows application with
+[Electron](https://www.electronjs.org/). The desktop version adds:
+
+- native **Save as** dialogs that suggest the original file's folder and name
+- opening PDFs from Explorer: *Open with → PDF Editor*, drag onto the exe, or as the default PDF app
+- a prompt before closing a window with unsaved changes
+
+```bash
+npm run desktop            # build and run the desktop app locally
+npm run dist:win           # Windows installer + portable exe (on Windows, or Linux/macOS with Wine)
+npm run dist:win:portable  # portable exe + zip only (no Wine needed on Linux/macOS)
+```
+
+Output goes to `release/`:
+
+| File | What it is |
+| --- | --- |
+| `PDF-Editor-Setup-<version>.exe` | Installer (per-user, choose folder, Start menu entry, `.pdf` association) |
+| `PDF-Editor-<version>-portable.exe` | Single exe that runs without installing |
+| `PDF Editor-<version>-win.zip` | The unpacked app, zipped |
+
+The **Windows build** GitHub Actions workflow builds the installer and portable
+exe on every push and uploads them as a workflow artifact. Pushing a tag like
+`v1.0.0` also attaches them to a GitHub release.
+
+The executables aren't code-signed, so Windows SmartScreen may warn the first
+time you run one (*More info → Run anyway*). To sign them, set the
+`CSC_LINK` and `CSC_KEY_PASSWORD` environment variables for electron-builder.
+
 ### Project layout
 
 ```
@@ -71,6 +102,8 @@ src/
   pdf/     pdf.js loading, export with pdf-lib, rasterisation
   ui/      viewer, interaction, sidebar, inspector, toolbar, dialogs
   app.ts   wires everything together
+  desktop.ts  bridge to the desktop shell (no-op in the browser)
+electron/  desktop shell: main process, preload, icon
 tests/     unit and export tests
 ```
 

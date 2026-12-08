@@ -9,18 +9,71 @@
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "desktop": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never",
+    "dist:win:portable": "npm run build && electron-builder --win portable zip --x64 --publish never"
   },
   "license": "MIT",
-  "dependencies": {
-    "lucide": "^1.89.0",
-    "pdf-lib": "^1.17.1",
-    "pdfjs-dist": "^6.5.438"
-  },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "lucide": "^1.89.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
+  },
+  "productName": "PDF Editor",
+  "author": "PDF Editor contributors",
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "app.pdfeditor.desktop",
+    "productName": "PDF Editor",
+    "copyright": "MIT License",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "pdf",
+        "name": "PDF Document",
+        "description": "PDF document",
+        "role": "Editor"
+      }
+    ],
+    "win": {
+      "icon": "electron/icon.png",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "PDF-Editor-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "PDF-Editor-${version}-portable.${ext}"
+    }
   }
 }

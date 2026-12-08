@@ -35,6 +35,7 @@ import { measureLine } from './ui/text-measure';
 import { toast } from './ui/toast';
 import { TOOLS, Toolbar } from './ui/toolbar';
 import { Viewer } from './ui/viewer';
+import { desktop, dirName, filePath, takePendingFiles } from './desktop';
 
 const ACCEPT = '.pdf,application/pdf,image/png,image/jpeg,image/webp,image/gif,image/bmp,image/avif';
 
@@ -53,6 +54,8 @@ export class App implements EditorActions {
   private busyEl: HTMLElement | null = null;
   private clipboard: Annotation[] = [];
   private clipboardPageId: string | null = null;
+  /** Desktop only: folder of the current document, used as the default save location. */
+  private documentDir: string | null = null;
   private pasteCount = 0;
 
   constructor(root: HTMLElement) {
@@ -84,6 +87,11 @@ export class App implements EditorActions {
     this.store.subscribe((state, prev) => {
       if (state.ui.fileName !== prev.ui.fileName) document.title = state.ui.fileName ? `${state.ui.fileName} — PDF Editor` : 'PDF Editor';
     });
+    if (desktop) {
+      void takePendingFiles().then((files) => {
+        if (files.length) void this.loadFiles(files, 'replace');
+      });
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -106,6 +114,7 @@ export class App implements EditorActions {
     const oldAssets = this.assets.ids();
     this.textEditor.commit();
     this.store.reset({ pages: [createBlankPage(PAGE_SIZES.a4.width, PAGE_SIZES.a4.height)] }, { fileName: 'Untitled.pdf', tool: 'select', fit: 'width' });
+    this.documentDir = null;
     this.sources.remove(oldSources);
     this.assets.remove(oldAssets);
     this.viewer.applyFit('width');
@@ -123,6 +132,7 @@ export class App implements EditorActions {
     const oldAssets = this.assets.ids();
     const pages: PageModel[] = [];
     let firstName: string | null = null;
+    let firstPath: string | null = null;
     try {
       for (const file of files) {
         try {
@@ -130,9 +140,11 @@ export class App implements EditorActions {
           if (isPdf(bytes)) {
             pages.push(...(await this.loadPdfBytes(file.name, bytes)));
             firstName ??= file.name;
+            firstPath ??= filePath(file);
           } else if (file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(file.name)) {
             pages.push(await this.imagePage(file));
             firstName ??= file.name.replace(/\.[^.]+$/, '') + '.pdf';
+            firstPath ??= filePath(file);
           } else {
             toast(`“${file.name}” is not a PDF or image file.`, 'warning');
           }
@@ -147,6 +159,7 @@ export class App implements EditorActions {
       if (mode === 'replace' || this.store.doc.pages.length === 0) {
         this.textEditor.commit();
         this.store.reset({ pages }, { fileName: firstName ?? 'document.pdf', tool: 'select', fit: 'width' });
+        this.documentDir = firstPath ? dirName(firstPath) : null;
         this.sources.remove(oldSources);
         this.assets.remove(oldAssets);
         this.viewer.el.scrollTop = 0;
@@ -211,10 +224,15 @@ export class App implements EditorActions {
     const fileName = `${this.baseName()}.pdf`;
     const bytes = await this.exportPages(pages, 'Saving…');
     if (!bytes) return;
-    const saved = await saveFile(bytes, fileName);
+    const saved = await saveFile(bytes, fileName, this.documentDir);
     if (saved) {
+      if (saved.path) {
+        // On the desktop the document now lives where it was saved.
+        this.documentDir = dirName(saved.path);
+        if (saved.name !== this.store.ui.fileName) this.store.updateUI({ fileName: saved.name });
+      }
       this.store.markSaved();
-      toast(saved === 'downloaded' ? `Downloaded “${fileName}”.` : `Saved “${fileName}”.`, 'success');
+      toast(saved.how === 'downloaded' ? `Downloaded “${saved.name}”.` : `Saved “${saved.name}”.`, 'success');
     }
   }
 
@@ -226,7 +244,7 @@ export class App implements EditorActions {
     const bytes = await this.exportPages(pages, 'Extracting pages…');
     if (!bytes) return;
     const name = `${this.baseName()} (${pages.length === 1 ? 'page' : 'pages'} ${pageRanges(this.store.doc.pages, set)}).pdf`;
-    if (await saveFile(bytes, name)) toast(`Saved ${pages.length} page${pages.length === 1 ? '' : 's'} as “${name}”.`, 'success');
+    if (await saveFile(bytes, name, this.documentDir)) toast(`Saved ${pages.length} page${pages.length === 1 ? '' : 's'} as “${name}”.`, 'success');
   }
 
   private async exportPages(pages: PageModel[], label: string): Promise<Uint8Array | null> {
@@ -755,7 +773,21 @@ function pageRanges(pages: PageModel[], set: Set<string>): string {
  * Saves with the File System Access API where available (a real "Save as"
  * dialog), falling back to a download. Returns null if the user cancelled.
  */
-async function saveFile(bytes: Uint8Array, fileName: string): Promise<'saved' | 'downloaded' | null> {
+async function saveFile(
+  bytes: Uint8Array,
+  fileName: string,
+  defaultDir: string | null,
+): Promise<{ how: 'saved' | 'downloaded'; name: string; path?: string } | null> {
+  if (desktop) {
+    try {
+      const result = await desktop.saveDialog(bytes, fileName, defaultDir);
+      return result && { how: 'saved', ...result };
+    } catch (err) {
+      console.error(err);
+      toast(`Could not save the file: ${describeError(err)}`, 'error');
+      return null;
+    }
+  }
   const picker = (window as unknown as { showSaveFilePicker?: (opts: unknown) => Promise<FileSystemFileHandle> }).showSaveFilePicker;
   if (picker && window.self === window.top) {
     try {
@@ -766,12 +798,12 @@ async function saveFile(bytes: Uint8Array, fileName: string): Promise<'saved' | 
       const writable = await handle.createWritable();
       await writable.write(bytes as unknown as ArrayBuffer);
       await writable.close();
-      return 'saved';
+      return { how: 'saved', name: handle.name };
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return null;
       // Fall through to a regular download (e.g. permissions or sandboxing).
     }
   }
   await downloadBytes(bytes, fileName);
-  return 'downloaded';
+  return { how: 'downloaded', name: fileName };
 }
