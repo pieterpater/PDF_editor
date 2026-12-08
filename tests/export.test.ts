@@ -9,7 +9,8 @@ import type { Annotation, PageModel, Rotation, TextAnnotation } from '../src/mod
 import { exportPdf, type ExportInput } from '../src/pdf/export';
 
 const require = createRequire(import.meta.url);
-const standardFontDataUrl = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts') + path.sep;
+// pdf.js requires a trailing '/' (not '\\'), also on Windows.
+const standardFontDataUrl = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts').replaceAll('\\', '/') + '/';
 
 /** A source PDF whose pages each say "Page <label>". */
 async function makeSource(labels: string[], opts: { rotation?: number; mediaBox?: [number, number, number, number] } = {}) {
