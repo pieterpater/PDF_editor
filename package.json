@@ -1,0 +1,26 @@
+{
+  "name": "pdf-editor",
+  "private": true,
+  "version": "1.0.0",
+  "description": "A browser-based PDF editor: annotate, add text, sign, redact, and rearrange pages. Everything runs locally in the browser.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest run"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "lucide": "^1.89.0",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^6.5.438"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
